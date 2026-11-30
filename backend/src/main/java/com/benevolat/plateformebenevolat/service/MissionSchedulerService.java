@@ -17,7 +17,8 @@ import java.util.List;
  * Scheduler qui met à jour automatiquement les statuts des missions selon le temps.
  * - PUBLIEE / SATUREE                  → EN_COURS quand dateDebut est passée
  *   (RENFORT_URGENT reste tel quel tant que le renfort n'est pas comblé)
- * - EN_COURS / RENFORT_URGENT          → TERMINEE  quand dateFin est passée (e-mail à l'association)
+ * - EN_COURS / RENFORT_URGENT          → TERMINEE  quand dateFin est passée
+ *   (l'association est invitée à délivrer les certificats, les participants à noter la mission)
  */
 @Service
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class MissionSchedulerService {
     private final MissionRepository missionRepository;
     private final MissionPlacesService missionPlacesService;
     private final NotificationService notificationService;
+    private final AvisService avisService;
 
     /**
      * Toutes les minutes : démarrer les missions dont la date de début est passée.
@@ -78,6 +80,7 @@ public class MissionSchedulerService {
                                 : ""),
                     "/association/certificats",
                     NotificationService.detailsMission(m));
+            avisService.inviterParticipants(m);
         });
     }
 }

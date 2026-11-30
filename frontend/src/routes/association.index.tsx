@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { KpiCard } from '@/components/dashboard/KpiCard';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MembresActifs } from '@/components/gamification/MembresActifs';
 import { getMyMissions, getMyProfile, type MissionDashboard, type AssociationProfile } from '@/services/associationApi';
 import { useAuth } from '@/context/AuthContext';
 import { useValidation } from '@/context/ValidationContext';
@@ -345,6 +346,8 @@ function AssociationDashboard() {
           </div>
         )}
       </div>
+
+      <MembresActifs />
     </div>
   );
 }

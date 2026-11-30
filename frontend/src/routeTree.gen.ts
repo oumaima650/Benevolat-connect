@@ -21,6 +21,7 @@ import { Route as InscriptionRouteImport } from './routes/inscription'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MissionsRouteImport } from './routes/missions'
 import { Route as MotDePasseOublieRouteImport } from './routes/mot-de-passe-oublie'
+import { Route as PresenceRouteImport } from './routes/presence'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAssociationsRouteImport } from './routes/admin.associations'
@@ -107,6 +108,11 @@ const MissionsRoute = MissionsRouteImport.update({
 const MotDePasseOublieRoute = MotDePasseOublieRouteImport.update({
   id: '/mot-de-passe-oublie',
   path: '/mot-de-passe-oublie',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PresenceRoute = PresenceRouteImport.update({
+  id: '/presence',
+  path: '/presence',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -260,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/missions': typeof MissionsRouteWithChildren
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
+  '/presence': typeof PresenceRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin/associations': typeof AdminAssociationsRoute
   '/admin/missions': typeof AdminMissionsRoute
@@ -297,6 +304,7 @@ export interface FileRoutesByTo {
   '/inscription': typeof InscriptionRoute
   '/login': typeof LoginRoute
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
+  '/presence': typeof PresenceRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin/associations': typeof AdminAssociationsRoute
   '/admin/missions': typeof AdminMissionsRoute
@@ -339,6 +347,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/missions': typeof MissionsRouteWithChildren
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
+  '/presence': typeof PresenceRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin/associations': typeof AdminAssociationsRoute
   '/admin/missions': typeof AdminMissionsRoute
@@ -382,6 +391,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/missions'
     | '/mot-de-passe-oublie'
+    | '/presence'
     | '/reset-password'
     | '/admin/associations'
     | '/admin/missions'
@@ -419,6 +429,7 @@ export interface FileRouteTypes {
     | '/inscription'
     | '/login'
     | '/mot-de-passe-oublie'
+    | '/presence'
     | '/reset-password'
     | '/admin/associations'
     | '/admin/missions'
@@ -460,6 +471,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/missions'
     | '/mot-de-passe-oublie'
+    | '/presence'
     | '/reset-password'
     | '/admin/associations'
     | '/admin/missions'
@@ -502,6 +514,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MissionsRoute: typeof MissionsRouteWithChildren
   MotDePasseOublieRoute: typeof MotDePasseOublieRoute
+  PresenceRoute: typeof PresenceRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   AssociationsIdRoute: typeof AssociationsIdRoute
   BenevolesIdRoute: typeof BenevolesIdRoute
@@ -591,6 +604,13 @@ declare module '@tanstack/react-router' {
       path: '/mot-de-passe-oublie'
       fullPath: '/mot-de-passe-oublie'
       preLoaderRoute: typeof MotDePasseOublieRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/presence': {
+      id: '/presence'
+      path: '/presence'
+      fullPath: '/presence'
+      preLoaderRoute: typeof PresenceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -884,6 +904,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MissionsRoute: MissionsRouteWithChildren,
   MotDePasseOublieRoute: MotDePasseOublieRoute,
+  PresenceRoute: PresenceRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   AssociationsIdRoute: AssociationsIdRoute,
   BenevolesIdRoute: BenevolesIdRoute,

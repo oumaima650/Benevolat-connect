@@ -7,6 +7,7 @@ import { Header } from '@/components/site/Header';
 import { Footer } from '@/components/site/Footer';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { StatusBadge } from '@/components/dashboard/StatusBadge';
+import { Etoiles } from '@/components/common/Avis';
 import { formaterDate, type MissionStatut } from '@/components/dashboard/data';
 import { missionPresentation } from '@/components/site/mission-presentation';
 import associationApi, {
@@ -134,6 +135,12 @@ function EnTete({ asso, nbMissions, nbPhotos }: { asso: AssociationPublique; nbM
             {asso.ville && (
               <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
                 <MapPin className="h-4 w-4" aria-hidden="true" /> {asso.ville}
+              </p>
+            )}
+            {asso.noteMoyenne != null && (
+              <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-ink">
+                <Etoiles note={asso.noteMoyenne} /> {asso.noteMoyenne.toLocaleString('fr-FR')} / 5
+                <span className="font-normal text-muted-foreground">({asso.nbAvis} avis)</span>
               </p>
             )}
           </div>

@@ -79,6 +79,19 @@ public class NotificationService {
     @Transactional
     public void notifier(Utilisateur destinataire, CategorieNotif categorie, String titre, String message,
                          String lien, Map<String, String> details, boolean email) {
+        notifier(destinataire, categorie, titre, message, lien, details, email, List.of());
+    }
+
+    /** Notification + e-mail avec ses propres boutons d'action (ex. « Je serai là » / « Je ne peux plus venir »). */
+    @Transactional
+    public void notifier(Utilisateur destinataire, CategorieNotif categorie, String titre, String message,
+                         String lien, Map<String, String> details, List<EmailTemplates.Bouton> boutons) {
+        notifier(destinataire, categorie, titre, message, lien, details, true, boutons);
+    }
+
+    private void notifier(Utilisateur destinataire, CategorieNotif categorie, String titre, String message,
+                          String lien, Map<String, String> details, boolean email,
+                          List<EmailTemplates.Bouton> boutons) {
         if (destinataire == null) return;
 
         Notification n = new Notification(destinataire, TypeNotif.NOTIF_PUSH, tronquer(titre, 200), message);
@@ -90,7 +103,7 @@ public class NotificationService {
             Long id = n.getIdNotification();
             String to = destinataire.getEmail();
             String nom = nomAffiche(destinataire);
-            String html = emailTemplates.render(categorie, nom, titre, message, lien, details);
+            String html = emailTemplates.render(categorie, nom, titre, message, lien, details, boutons);
             apresCommit(() -> envois.execute(() -> envoyer(id, to, titre, html)));
         }
     }
@@ -220,6 +233,14 @@ public class NotificationService {
         if (m.getDateDebut() != null) d.put("Date", formaterDate(m.getDateDebut()));
         if (m.getAdresse() != null) d.put("Lieu", m.getAdresse());
         return d;
+    }
+
+    /** Les deux boutons de réponse à une demande de présence. */
+    public static List<EmailTemplates.Bouton> boutonsPresence(Inscription i) {
+        String lien = i.lienPresence();
+        return List.of(
+                EmailTemplates.Bouton.positif("Je serai là", lien + "&reponse=oui"),
+                EmailTemplates.Bouton.negatif("Je ne peux plus venir", lien + "&reponse=non"));
     }
 
     public static String formaterDate(LocalDateTime date) {

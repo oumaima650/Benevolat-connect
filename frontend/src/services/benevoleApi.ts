@@ -1,4 +1,6 @@
 import { BenevoleInscription, MissionCardBackend } from './missionApi';
+import { apiRequest } from './http';
+import type { DestinataireEmail, EnvoiResultatEmail, RedactionEmail } from './associationApi';
 
 const API_BASE = (import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:8080';
 
@@ -115,6 +117,20 @@ async function authFetch(url: string, token: string, options: RequestInit = {}) 
 }
 
 export const benevoleApi = {
+  /* ── E-mails aux associations de mes missions ── */
+
+  destinatairesEmails: () => apiRequest<DestinataireEmail[]>('/api/benevoles/me/emails/destinataires'),
+  redigerEmail: (consigne: string) =>
+    apiRequest<RedactionEmail>('/api/benevoles/me/emails/rediger', {
+      method: 'POST',
+      body: JSON.stringify({ consigne }),
+    }),
+  envoyerEmails: (destinataireIds: number[], sujet: string, message: string) =>
+    apiRequest<EnvoiResultatEmail>('/api/benevoles/me/emails/envoyer', {
+      method: 'POST',
+      body: JSON.stringify({ destinataireIds, sujet, message }),
+    }),
+
   async getProfile(token: string): Promise<BenevoleProfileApi> {
     const res = await authFetch(`${API_BASE}/api/benevoles/me`, token);
     if (!res.ok) throw new ApiHttpError('Erreur lors du chargement du profil.', res.status);

@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import {
   X, Plus, Loader2, Check, BookOpen, MapPin, Zap,
-  Save, Rocket, ChevronLeft, Calendar, Users, Hourglass } from 'lucide-react';
+  Save, Rocket, ChevronLeft, Calendar, Users, Hourglass, Repeat } from 'lucide-react';
+import { addMonths, addWeeks, format } from 'date-fns';
+import { fr } from 'date-fns/locale';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,14 +14,40 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchDomaines, fetchCompetences, type DomaineItem, type CompetenceItem } from '@/services/authApi';
-import { createMission, updateMission, getMyMissions, type MissionFormData } from '@/services/associationApi';
+import {
+  createMission, createMissionsRecurrentes, updateMission, getMyMissions,
+  type FrequenceMission, type MissionFormData,
+} from '@/services/associationApi';
 
 export const Route = createFileRoute('/association/nouvelle-mission')({
-  validateSearch: z.object({ id: z.string().optional() }),
+  validateSearch: z.object({ id: z.string().optional(), dupliquer: z.coerce.string().optional() }),
   component: NouvelleMission,
 });
 
 const MissionMapPicker = lazy(() => import('@/components/dashboard/MissionMapPicker'));
+
+const FREQUENCES: { value: FrequenceMission; label: string; date: (debut: Date, n: number) => Date }[] = [
+  { value: 'HEBDOMADAIRE', label: 'Chaque semaine', date: (d, n) => addWeeks(d, n) },
+  { value: 'BIMENSUELLE', label: 'Toutes les 2 semaines', date: (d, n) => addWeeks(d, 2 * n) },
+  { value: 'MENSUELLE', label: 'Chaque mois', date: (d, n) => addMonths(d, n) },
+];
+const MAX_OCCURRENCES = 52;
+
+type Recurrence = { active: boolean; frequence: FrequenceMission; fin: 'nombre' | 'date'; nombre: string; jusquAu: string };
+
+/** Dates de la série (même règle que le backend) ; une de plus que le maximum signale un dépassement. */
+function datesSerie(debut: string, r: Recurrence): Date[] {
+  const premiere = new Date(debut);
+  if (!r.active || Number.isNaN(premiere.getTime())) return [];
+  const frequence = FREQUENCES.find((f) => f.value === r.frequence)!;
+  const dates: Date[] = [];
+  for (let n = 0; n <= MAX_OCCURRENCES; n++) {
+    const d = frequence.date(premiere, n);
+    if (r.fin === 'nombre' ? n >= Number(r.nombre) : !r.jusquAu || format(d, 'yyyy-MM-dd') > r.jusquAu) break;
+    dates.push(d);
+  }
+  return dates;
+}
 
 /* ── Section card avec header coloré ── */
 function SectionCard({ icon: Icon, title, iconColor = 'text-ink', badge, children }: {
@@ -73,10 +101,12 @@ function TagInput({ tags, onChange, placeholder }: { tags: string[]; onChange: (
 
 function NouvelleMission() {
   const navigate = useNavigate();
-  const { id: editId } = Route.useSearch();
+  const { id: editId, dupliquer } = Route.useSearch();
   const isEdit = !!editId;
+  // Mission dont on reprend les informations : celle à modifier ou celle à dupliquer
+  const sourceId = editId ?? dupliquer;
 
-  const [loadingInit, setLoadingInit] = useState(isEdit);
+  const [loadingInit, setLoadingInit] = useState(!!sourceId);
   const [submitting, setSubmitting] = useState(false);
   const [catalogDomaines, setCatalogDomaines] = useState<DomaineItem[]>([]);
   const [catalogCompetences, setCatalogCompetences] = useState<CompetenceItem[]>([]);
@@ -93,6 +123,10 @@ function NouvelleMission() {
   // Tant que l'association n'a pas touché au champ, la liste d'attente suit le nombre de places
   const [attenteTouchee, setAttenteTouchee] = useState(false);
   const [nbEnAttente, setNbEnAttente] = useState(0);
+  const [recurrence, setRecurrence] = useState<Recurrence>({
+    active: false, frequence: 'HEBDOMADAIRE', fin: 'nombre', nombre: '4', jusquAu: '',
+  });
+  const dates = datesSerie(form.dateDebut, recurrence);
 
   /* ── Reverse geocoding ── */
   async function reverseGeocode(lat: number, lng: number): Promise<string> {
@@ -122,9 +156,9 @@ function NouvelleMission() {
 
   /* ── Charger la mission APRÈS que le catalogue soit prêt ── */
   useEffect(() => {
-    if (!isEdit || !catalogLoaded) return;
+    if (!sourceId || !catalogLoaded) return;
     getMyMissions().then(async missions => {
-      const m = missions.find(x => String(x.id) === editId);
+      const m = missions.find(x => String(x.id) === sourceId);
       if (!m) { toast.error('Mission introuvable.'); navigate({ to: '/association/missions' }); return; }
 
       let adresse = m.adresse ?? '';
@@ -141,17 +175,18 @@ function NouvelleMission() {
         description: m.description ?? '',
         domaineId: m.domaineId ?? 0,
         adresse,
-        dateDebut: m.dateDebut ? m.dateDebut.substring(0, 16) : '',
-        dateFin: m.dateFin ? m.dateFin.substring(0, 16) : '',
+        // Copie : les dates sont à choisir
+        dateDebut: isEdit && m.dateDebut ? m.dateDebut.substring(0, 16) : '',
+        dateFin: isEdit && m.dateFin ? m.dateFin.substring(0, 16) : '',
         nbPlaces: String(m.nbPlaces),
         nbPlacesListeAttente: String(m.nbPlacesListeAttente ?? m.nbPlaces),
       });
       setAttenteTouchee(true);
-      setNbEnAttente(m.nbListeAttente ?? 0);
+      setNbEnAttente(isEdit ? m.nbListeAttente ?? 0 : 0);
       setSelectedCompetenceIds(m.competenceIds ?? []);
       if (m.latitude && m.longitude) setPosition([m.latitude, m.longitude]);
     }).catch(() => toast.error('Impossible de charger la mission.')).finally(() => setLoadingInit(false));
-  }, [editId, catalogLoaded]);
+  }, [sourceId, catalogLoaded]);
 
   const toggleComp = (id: number) =>
     setSelectedCompetenceIds(prev => prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]);
@@ -165,6 +200,11 @@ function NouvelleMission() {
     const attente = form.nbPlacesListeAttente === '' ? Number(form.nbPlaces) : Number(form.nbPlacesListeAttente);
     if (!Number.isInteger(attente) || attente < 0) { toast.error("La liste d'attente doit être un nombre ≥ 0."); return; }
     if (attente < nbEnAttente) { toast.error(`${nbEnAttente} bénévole(s) sont déjà en liste d'attente : la capacité ne peut pas être inférieure.`); return; }
+    if (recurrence.active) {
+      if (!form.dateFin || form.dateFin <= form.dateDebut) { toast.error('La fin doit être après le début.'); return; }
+      if (dates.length < 2) { toast.error('Une mission récurrente doit avoir au moins 2 dates.'); return; }
+      if (dates.length > MAX_OCCURRENCES) { toast.error(`Une série est limitée à ${MAX_OCCURRENCES} dates.`); return; }
+    }
     setSubmitting(true);
     try {
       const payload: MissionFormData = {
@@ -176,6 +216,14 @@ function NouvelleMission() {
         nbPlaces: Number(form.nbPlaces), nbPlacesListeAttente: attente, competenceIds: selectedCompetenceIds, statut,
       };
       if (isEdit) { await updateMission(Number(editId), payload); toast.success('Mission mise à jour !'); }
+      else if (recurrence.active) {
+        const creees = await createMissionsRecurrentes({
+          mission: payload,
+          frequence: recurrence.frequence,
+          ...(recurrence.fin === 'nombre' ? { nbOccurrences: Number(recurrence.nombre) } : { jusquAu: recurrence.jusquAu }),
+        });
+        toast.success(`${creees.length} missions ${statut === 'PUBLIEE' ? 'publiées' : 'enregistrées en brouillon'}.`);
+      }
       else { await createMission(payload); toast.success(statut === 'PUBLIEE' ? 'Mission publiée !' : 'Brouillon enregistré.'); }
       navigate({ to: '/association/missions' });
     } catch (err: any) {
@@ -202,10 +250,10 @@ function NouvelleMission() {
             <ChevronLeft className="h-3.5 w-3.5" /> Mes missions
           </Link>
           <h1 className="font-display text-2xl font-black text-ink">
-            {isEdit ? 'Modifier la mission' : 'Créer une mission'}
+            {isEdit ? 'Modifier la mission' : dupliquer ? 'Dupliquer la mission' : 'Créer une mission'}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {isEdit ? 'Modifiez les informations.' : 'Renseignez les informations de votre nouvelle mission.'}
+            {isEdit ? 'Modifiez les informations.' : dupliquer ? 'Les informations sont reprises : choisissez les nouvelles dates.' : 'Renseignez les informations de votre nouvelle mission.'}
           </p>
         </div>
         {isEdit && <span className="rounded-xl border-2 border-mustard bg-mustard/20 px-3 py-1.5 text-xs font-bold text-ink">Mode édition</span>}
@@ -360,6 +408,20 @@ function NouvelleMission() {
               </div>
             </SectionCard>
 
+            {!isEdit && (
+              <SectionCard icon={Repeat} title="Récurrence" iconColor="text-emerald"
+                {...(dates.length > 0 && dates.length <= MAX_OCCURRENCES ? { badge: `${dates.length} missions` } : {})}>
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-ink">
+                  <input type="checkbox" checked={recurrence.active} className="h-4 w-4 accent-ink"
+                    onChange={e => setRecurrence(r => ({ ...r, active: e.target.checked }))} />
+                  Répéter cette mission
+                </label>
+                {recurrence.active && (
+                  <RecurrenceForm recurrence={recurrence} onChange={setRecurrence} dates={dates} debut={form.dateDebut} />
+                )}
+              </SectionCard>
+            )}
+
             {/* Récapitulatif rapide */}
             <div className="rounded-2xl border-2 border-ink bg-muted/30 p-4 space-y-2">
               <p className="flex items-center gap-1.5 font-bold text-ink text-sm">
@@ -380,7 +442,7 @@ function NouvelleMission() {
                 <Button type="button" disabled={submitting} onClick={e => handleSubmit(e, 'PUBLIEE')}
                   className="w-full rounded-xl border-2 border-ink bg-emerald font-bold text-emerald-foreground shadow-[4px_4px_0_var(--color-ink)] hover:-translate-y-0.5 hover:shadow-[5px_5px_0_var(--color-ink)] transition-all py-3 disabled:opacity-60 disabled:pointer-events-none">
                   {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />}
-                  Publier la mission
+                  {recurrence.active ? 'Publier les missions' : 'Publier la mission'}
                 </Button>
               )}
               <Button type="button" variant="outline" disabled={submitting} onClick={e => handleSubmit(e, 'BROUILLON')}
@@ -392,6 +454,66 @@ function NouvelleMission() {
           </div>
         </div>
       </form>
+    </div>
+  );
+}
+
+function RecurrenceForm({ recurrence: r, onChange, dates, debut }: {
+  recurrence: Recurrence;
+  onChange: (r: Recurrence) => void;
+  dates: Date[];
+  debut: string;
+}) {
+  const champ = 'rounded-xl border-2 border-ink shadow-[2px_2px_0_var(--color-ink)]';
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1.5">
+        {FREQUENCES.map(f => (
+          <button key={f.value} type="button" aria-pressed={r.frequence === f.value}
+            onClick={() => onChange({ ...r, frequence: f.value })}
+            className={`rounded-full border-2 border-ink px-3 py-1 text-xs font-bold text-ink ${r.frequence === f.value ? 'bg-mustard' : 'bg-paper hover:bg-mustard/30'}`}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="fin-serie" className="text-sm font-bold text-ink">La série s'arrête</Label>
+          <select id="fin-serie" value={r.fin} className={`h-9 w-full bg-paper px-3 text-sm ${champ}`}
+            onChange={e => onChange({ ...r, fin: e.target.value as Recurrence['fin'] })}>
+            <option value="nombre">après un nombre de dates</option>
+            <option value="date">à une date</option>
+          </select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="valeur-serie" className="text-sm font-bold text-ink">
+            {r.fin === 'nombre' ? 'Nombre de dates' : 'Dernier jour possible'}
+          </Label>
+          {r.fin === 'nombre' ? (
+            <Input id="valeur-serie" type="number" min={2} max={MAX_OCCURRENCES} value={r.nombre} className={champ}
+              onChange={e => onChange({ ...r, nombre: e.target.value })} />
+          ) : (
+            <Input id="valeur-serie" type="date" min={debut.substring(0, 10)} value={r.jusquAu} className={champ}
+              onChange={e => onChange({ ...r, jusquAu: e.target.value })} />
+          )}
+        </div>
+      </div>
+      {!debut ? (
+        <p className="text-xs text-muted-foreground">Choisissez d'abord la date de début.</p>
+      ) : dates.length > MAX_OCCURRENCES ? (
+        <p className="text-xs font-semibold text-red-600">Une série est limitée à {MAX_OCCURRENCES} dates.</p>
+      ) : (
+        <ul className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+          {dates.map(d => (
+            <li key={d.getTime()} className="rounded-full border border-ink/30 bg-muted px-2.5 py-0.5 text-xs text-ink">
+              {format(d, 'EEE d MMM yyyy', { locale: fr })}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Chaque date devient une mission indépendante, que vous pourrez modifier ou annuler séparément.
+      </p>
     </div>
   );
 }

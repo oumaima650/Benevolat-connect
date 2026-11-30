@@ -37,6 +37,11 @@ public class EmailService {
 
     /** Envoie un email HTML et indique si l'envoi a réussi (utilisé pour Notification.statutEnvoi). */
     public boolean trySendHtml(String to, String subject, String htmlBody) {
+        return trySendHtml(to, subject, htmlBody, null);
+    }
+
+    /** @param replyTo adresse de réponse (null : adresse d'envoi de la plateforme) */
+    public boolean trySendHtml(String to, String subject, String htmlBody, String replyTo) {
         if (mailFrom == null || mailFrom.isBlank()) {
             log.info("==== EMAIL DEV MODE ==== À: {} | Sujet: {}", to, subject);
             return true;
@@ -50,6 +55,7 @@ public class EmailService {
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(mailFrom);
             helper.setTo(to);
+            if (replyTo != null) helper.setReplyTo(replyTo);
             helper.setSubject(subject);
             helper.setText(htmlBody, true);
             mailSender.send(message);

@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,17 @@ public interface CertificatRepository extends JpaRepository<Certificat, Long> {
         WHERE i.benevole.idUtilisateur = :benevoleId
     """)
     List<Certificat> findAvecMissionByBenevole(@Param("benevoleId") Long benevoleId);
+
+    /** Certificats des missions terminées dans une période, pour les bénévoles actifs (membres du mois). */
+    @Query("""
+        SELECT c FROM Certificat c
+        JOIN FETCH c.inscription i
+        JOIN FETCH i.benevole b
+        JOIN FETCH i.mission m
+        WHERE m.dateFin >= :debut AND m.dateFin < :fin
+          AND b.statut = com.benevolat.plateformebenevolat.entity.StatutUtilisateur.ACTIF
+    """)
+    List<Certificat> findDuMois(@Param("debut") LocalDateTime debut, @Param("fin") LocalDateTime fin);
 
     /** Niveau (nombre de certificats) de plusieurs bénévoles : [idBenevole, nombre]. */
     @Query("""

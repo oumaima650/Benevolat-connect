@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Year;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,6 +21,12 @@ public class EmailTemplates {
 
     /** Couleur d'accent, libellé du badge, texte du bouton. */
     private record Style(String couleur, String texteBadge, String badge, String bouton) {}
+
+    /** Bouton d'action d'un e-mail ; lien = chemin frontend. */
+    public record Bouton(String texte, String lien, String couleur, String couleurTexte) {
+        public static Bouton positif(String texte, String lien) { return new Bouton(texte, lien, VERT, "#fff"); }
+        public static Bouton negatif(String texte, String lien) { return new Bouton(texte, lien, ROUGE, "#fff"); }
+    }
 
     private static final String VERT = "#00864A", JAUNE = "#EEC22A", ROSE = "#E96FA3",
             ROUGE = "#EF4444", BLEU = "#3B82F6", ENCRE = "#1a1a1a";
@@ -48,18 +55,24 @@ public class EmailTemplates {
      */
     public String render(CategorieNotif categorie, String nom, String titre, String message,
                          String lien, Map<String, String> details) {
+        return render(categorie, nom, titre, message, lien, details, List.of());
+    }
+
+    /** @param boutons remplacent le bouton de la catégorie s'ils sont fournis */
+    public String render(CategorieNotif categorie, String nom, String titre, String message,
+                         String lien, Map<String, String> details, List<Bouton> boutons) {
         Style s = style(categorie);
         // Une mission annulée renvoie vers les autres missions, pas vers la mission annulée
         String url = categorie == CategorieNotif.MISSION_ANNULEE ? frontendUrl + "/missions"
                 : lien != null ? frontendUrl + lien : null;
 
-        String bouton = url == null ? "" : """
-                <table cellpadding="0" cellspacing="0" style="margin:24px 0 8px;">
-                  <tr><td style="background:%s;border:2px solid #1a1a1a;border-radius:10px;box-shadow:3px 3px 0 #1a1a1a;">
-                    <a href="%s" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:800;color:%s;text-decoration:none;">%s →</a>
-                  </td></tr>
-                </table>
-                """.formatted(s.couleur(), esc(url), s.texteBadge(), esc(s.bouton()));
+        StringBuilder bouton = new StringBuilder();
+        if (boutons != null && !boutons.isEmpty()) {
+            boutons.forEach(b -> bouton.append(
+                    htmlBouton(b.texte(), frontendUrl + b.lien(), b.couleur(), b.couleurTexte())));
+        } else if (url != null) {
+            bouton.append(htmlBouton(s.bouton(), url, s.couleur(), s.texteBadge()));
+        }
 
         StringBuilder lignes = new StringBuilder();
         if (details != null) {
@@ -114,6 +127,16 @@ public class EmailTemplates {
                 </html>
                 """.formatted(s.couleur(), s.texteBadge(), esc(s.badge()), esc(nom), esc(titre),
                 esc(message).replace("\n", "<br>"), encadre, bouton, Year.now().getValue());
+    }
+
+    private static String htmlBouton(String texte, String url, String couleur, String couleurTexte) {
+        return """
+                <table cellpadding="0" cellspacing="0" style="margin:24px 0 8px;">
+                  <tr><td style="background:%s;border:2px solid #1a1a1a;border-radius:10px;box-shadow:3px 3px 0 #1a1a1a;">
+                    <a href="%s" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:800;color:%s;text-decoration:none;">%s →</a>
+                  </td></tr>
+                </table>
+                """.formatted(couleur, esc(url), couleurTexte, esc(texte));
     }
 
     private static String esc(String s) {

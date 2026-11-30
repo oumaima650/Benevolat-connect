@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useState, useEffect } from 'react';
-import { Loader2, Award, User } from 'lucide-react';
+import { Loader2, Award, User, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { BanniereBenevole, PastilleNiveau } from '@/components/gamification/BanniereBenevole';
+import { avisApi, type AvisInscription } from '@/services/avisApi';
+import { AvisDialog, Etoiles } from '@/components/common/Avis';
 import { getMyMissions, getInscrits, type MissionDashboard, type InscritDashboard } from '@/services/associationApi';
 
 export const Route = createFileRoute('/association/inscrits')({
@@ -17,7 +19,26 @@ function NiveauBadge({ inscrit }: { inscrit: InscritDashboard }) {
   return <PastilleNiveau theme={g.theme} niveau={g.niveau} nomNiveau={g.nomNiveau} />;
 }
 
-function ProfilSheet({ inscrit, onClose }: { inscrit: InscritDashboard; onClose: () => void }) {
+/** Réponse du bénévole à la demande de présence (rappel 24 h ou place proposée). */
+function PresenceBadge({ inscrit }: { inscrit: InscritDashboard }) {
+  const enAttente = inscrit.statut === 'EN_LISTE_ATTENTE';
+  const [texte, classe] =
+    enAttente && inscrit.propositionExpireLe ? ['Place proposée', 'border-blue-400 bg-blue-50 text-blue-700']
+    : enAttente && inscrit.statutPresence === 'SANS_REPONSE' ? ['Sans réponse', 'border-ink/30 bg-muted text-muted-foreground']
+    : !enAttente && inscrit.statutPresence === 'CONFIRMEE' ? ['Présence confirmée', 'border-green-400 bg-green-50 text-green-700']
+    : !enAttente && inscrit.statutPresence === 'EN_ATTENTE' ? ['Réponse attendue', 'border-orange-400 bg-orange-50 text-orange-700']
+    : [null, ''];
+  if (!texte) return null;
+  return <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${classe}`}>{texte}</span>;
+}
+
+function ProfilSheet({ inscrit, avis, noteOuverte, onNoter }: {
+  inscrit: InscritDashboard;
+  avis: AvisInscription | undefined;
+  /** Mission terminée : l'association peut faire un retour sur le bénévole. */
+  noteOuverte: boolean;
+  onNoter: () => void;
+}) {
   return (
     <SheetContent className="border-l-2 border-ink overflow-y-auto w-80">
       <SheetHeader>
@@ -72,6 +93,28 @@ function ProfilSheet({ inscrit, onClose }: { inscrit: InscritDashboard; onClose:
           {inscrit.statut === 'CONFIRMEE' ? '✓ Inscrit(e) confirmé(e)' : `⏳ Liste d'attente — rang ${inscrit.rang}`}
         </div>
 
+        {/* Avis après mission */}
+        {noteOuverte && inscrit.statut === 'CONFIRMEE' && (
+          <div className="space-y-2 rounded-xl border-2 border-ink bg-muted/40 px-3 py-3 text-xs text-ink">
+            {avis?.avisBenevole && (
+              <div>
+                <p className="flex items-center gap-2 font-semibold">Son avis sur la mission <Etoiles note={avis.avisBenevole.note} className="h-3.5 w-3.5" /></p>
+                {avis.avisBenevole.commentaire && <p className="mt-1 whitespace-pre-line text-muted-foreground">{avis.avisBenevole.commentaire}</p>}
+              </div>
+            )}
+            {avis?.avisAssociation && (
+              <div>
+                <p className="flex items-center gap-2 font-semibold">Votre retour <Etoiles note={avis.avisAssociation.note} className="h-3.5 w-3.5" /></p>
+                {avis.avisAssociation.commentaire && <p className="mt-1 whitespace-pre-line text-muted-foreground">{avis.avisAssociation.commentaire}</p>}
+              </div>
+            )}
+            <button type="button" onClick={onNoter}
+              className="press inline-flex items-center gap-1.5 rounded-lg border-2 border-ink bg-mustard px-3 py-1.5 text-xs font-bold text-ink shadow-[2px_2px_0_var(--color-ink)]">
+              <Star className="h-3.5 w-3.5" /> {avis?.avisAssociation ? 'Modifier mon retour' : 'Faire un retour'}
+            </button>
+          </div>
+        )}
+
         {/* Compétences */}
         {inscrit.competences.length > 0 && (
           <div>
@@ -106,6 +149,10 @@ function InscritsMission() {
   const [loadingMissions, setLoadingMissions] = useState(true);
   const [loadingInscrits, setLoadingInscrits] = useState(false);
   const [selectedInscrit, setSelectedInscrit] = useState<InscritDashboard | null>(null);
+  const [avis, setAvis] = useState<Record<number, AvisInscription>>({});
+  const [inscritANoter, setInscritANoter] = useState<InscritDashboard | null>(null);
+  const missionStatut = missions.find((m) => String(m.id) === selectedMissionId)?.statut ?? '';
+  const noteOuverte = ['TERMINEE', 'CLOTUREE'].includes(missionStatut);
 
   useEffect(() => {
     getMyMissions()
@@ -128,7 +175,21 @@ function InscritsMission() {
       .then(setInscrits)
       .catch(() => toast.error('Impossible de charger les inscrits.'))
       .finally(() => setLoadingInscrits(false));
+    setAvis({});
+    avisApi.avisMission(selectedMissionId)
+      .then((liste) => setAvis(Object.fromEntries(liste.map((a) => [a.inscriptionId, a]))))
+      .catch((e: Error) => toast.error(e.message));
   }, [selectedMissionId]);
+
+  async function noter(note: number, commentaire: string) {
+    if (!inscritANoter) return;
+    const id = inscritANoter.inscriptionId;
+    const enregistre = await avisApi.noterBenevole(id, note, commentaire);
+    setAvis((prev) => ({
+      ...prev,
+      [id]: { inscriptionId: id, avisBenevole: prev[id]?.avisBenevole ?? null, avisAssociation: enregistre },
+    }));
+  }
 
   const confirmes = inscrits.filter(i => i.statut === 'CONFIRMEE');
   const attente = inscrits.filter(i => i.statut === 'EN_LISTE_ATTENTE')
@@ -207,6 +268,7 @@ function InscritsMission() {
                           <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                           {i.prenom} {i.nom}
                           <NiveauBadge inscrit={i} />
+                          <PresenceBadge inscrit={i} />
                           {i.certificatDelivre && <Award className="h-3.5 w-3.5 text-emerald" title="Certificat délivré" />}
                         </div>
                       </td>
@@ -248,7 +310,7 @@ function InscritsMission() {
                         </span>
                       </td>
                       <td className="px-4 py-2.5 font-medium text-ink">
-                        <div className="flex flex-wrap items-center gap-2">{i.prenom} {i.nom} <NiveauBadge inscrit={i} /></div>
+                        <div className="flex flex-wrap items-center gap-2">{i.prenom} {i.nom} <NiveauBadge inscrit={i} /> <PresenceBadge inscrit={i} /></div>
                       </td>
                       <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{i.ville}</td>
                     </tr>
@@ -262,8 +324,24 @@ function InscritsMission() {
 
       {/* Profil side panel */}
       <Sheet open={!!selectedInscrit} onOpenChange={(v) => !v && setSelectedInscrit(null)}>
-        {selectedInscrit && <ProfilSheet inscrit={selectedInscrit} onClose={() => setSelectedInscrit(null)} />}
+        {selectedInscrit && (
+          <ProfilSheet
+            inscrit={selectedInscrit}
+            avis={avis[selectedInscrit.inscriptionId]}
+            noteOuverte={noteOuverte}
+            onNoter={() => { setInscritANoter(selectedInscrit); setSelectedInscrit(null); }}
+          />
+        )}
       </Sheet>
+
+      <AvisDialog
+        open={!!inscritANoter}
+        onClose={() => setInscritANoter(null)}
+        titre="Retour sur le bénévole"
+        description={inscritANoter ? `${inscritANoter.prenom} ${inscritANoter.nom} pourra lire ce retour.` : ''}
+        avis={(inscritANoter && avis[inscritANoter.inscriptionId]?.avisAssociation) || null}
+        onEnvoyer={noter}
+      />
     </div>
   );
 }

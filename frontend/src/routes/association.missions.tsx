@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import {
   Search, ChevronLeft, ChevronRight, Loader2, Plus,
   Eye, Zap, Camera, MapPin, Calendar, Users, CheckCircle,
-  Download, Award, ImageIcon,
+  Download, Award, ImageIcon, Copy,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/dashboard/StatusBadge';
 import { ConfirmDialog } from '@/components/dashboard/ConfirmDialog';
@@ -491,6 +491,11 @@ function MesMissions() {
                           Modifier
                         </Link>
                       )}
+                      {/* Dupliquer */}
+                      <Link to="/association/nouvelle-mission" search={{ dupliquer: String(m.id) }}
+                        className="rounded-lg border border-ink bg-paper px-2 py-1 text-xs font-semibold hover:bg-muted flex items-center gap-1">
+                        <Copy className="h-3 w-3" /> Dupliquer
+                      </Link>
                       {/* Publier */}
                       {m.statut === 'BROUILLON' && (
                         <button onClick={() => setConfirmAction({ id: m.id, action: 'publier' })}

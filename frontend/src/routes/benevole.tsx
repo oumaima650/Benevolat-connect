@@ -2,9 +2,10 @@ import { createFileRoute, Outlet, Link, Navigate, useNavigate, useMatchRoute } f
 import { useState } from 'react';
 import {
   LayoutDashboard, Search, Sparkles, BookOpen, Award,
-  ScrollText, Bell, UserCircle, Menu, LogOut, ChevronDown,
+  ScrollText, Bell, UserCircle, Menu, LogOut, ChevronDown, Mail,
 } from 'lucide-react';
 import { Toaster } from '@/components/ui/sonner';
+import { EmailComposer } from '@/components/dashboard/EmailComposer';
 import { CelebrationBadges } from '@/components/gamification/CelebrationBadges';
 import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { useAuth, getInitial } from '@/context/AuthContext';
@@ -34,7 +35,9 @@ const navItems = [
   { label: 'Mon profil', to: '/benevole/profil' as const, icon: UserCircle, exact: false },
 ] as const;
 
-function SidebarContent({ onClose, nonLues }: { onClose?: () => void; nonLues: number }) {
+function SidebarContent({ onClose, nonLues, onOpenEmail }: {
+  onClose?: () => void; nonLues: number; onOpenEmail: () => void;
+}) {
   const matchRoute = useMatchRoute();
   const { logout } = useAuth();
   const navigate = useNavigate();
@@ -84,6 +87,16 @@ function SidebarContent({ onClose, nonLues }: { onClose?: () => void; nonLues: n
               </li>
             );
           })}
+          <li>
+            <button
+              type="button"
+              onClick={() => { onClose?.(); onOpenEmail(); }}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-ink/70 transition-colors hover:bg-muted hover:text-ink"
+            >
+              <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Envoyer un email
+            </button>
+          </li>
         </ul>
       </nav>
 
@@ -111,6 +124,7 @@ function SidebarContent({ onClose, nonLues }: { onClose?: () => void; nonLues: n
 
 function BenevoleLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const userInitial = getInitial(user);
@@ -129,15 +143,17 @@ function BenevoleLayout() {
     <div className="flex h-screen overflow-hidden bg-paper">
       {/* Desktop Sidebar — fixe, ne scroll pas */}
       <aside className="hidden w-64 shrink-0 border-r-2 border-ink bg-paper lg:flex lg:flex-col h-screen sticky top-0">
-        <SidebarContent nonLues={nonLues} />
+        <SidebarContent nonLues={nonLues} onOpenEmail={() => setEmailOpen(true)} />
       </aside>
 
       {/* Mobile Sidebar */}
       <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <SheetContent side="left" className="w-64 p-0 border-r-2 border-ink bg-paper">
-          <SidebarContent nonLues={nonLues} onClose={() => setSidebarOpen(false)} />
+          <SidebarContent nonLues={nonLues} onOpenEmail={() => setEmailOpen(true)} onClose={() => setSidebarOpen(false)} />
         </SheetContent>
       </Sheet>
+
+      <EmailComposer mode="benevole" open={emailOpen} onOpenChange={setEmailOpen} />
 
       {/* Main */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">

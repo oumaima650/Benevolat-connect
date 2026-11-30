@@ -2,11 +2,14 @@ package com.benevolat.plateformebenevolat.controller;
 
 import com.benevolat.plateformebenevolat.dto.*;
 import com.benevolat.plateformebenevolat.repository.*;
+import com.benevolat.plateformebenevolat.service.AvisService;
 import com.benevolat.plateformebenevolat.service.BenevoleProfileService;
 import com.benevolat.plateformebenevolat.service.CertificatService;
+import com.benevolat.plateformebenevolat.service.EmailCampagneService;
 import com.benevolat.plateformebenevolat.service.GamificationService;
 import com.benevolat.plateformebenevolat.service.InscriptionService;
 import com.benevolat.plateformebenevolat.service.ParticipationService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,6 +35,8 @@ public class BenevoleController {
     private final GamificationService gamificationService;
     private final ParticipationService participationService;
     private final CertificatService certificatService;
+    private final EmailCampagneService emailCampagneService;
+    private final AvisService avisService;
 
     @GetMapping("/me")
     public ResponseEntity<?> getMyProfile(Authentication authentication) {
@@ -78,6 +83,40 @@ public class BenevoleController {
     @GetMapping("/mes-inscriptions")
     public ResponseEntity<List<BenevoleInscriptionDto>> mesInscriptions(Authentication authentication) {
         return ResponseEntity.ok(inscriptionService.listInscriptionsDuBenevole(authentication.getName()));
+    }
+
+    /* ── Avis après mission ── */
+
+    @GetMapping("/avis")
+    public List<AvisDtos.AvisInscription> mesAvis(Authentication authentication) {
+        return avisService.avisDuBenevole(authentication.getName());
+    }
+
+    /** Noter la mission (création ou modification). */
+    @PutMapping("/inscriptions/{inscriptionId}/avis")
+    public AvisDtos.AvisDto noterMission(Authentication authentication, @PathVariable Long inscriptionId,
+                                         @Valid @RequestBody AvisDtos.AvisRequest request) {
+        return avisService.noterMission(authentication.getName(), inscriptionId, request);
+    }
+
+    /* ── Envoi d'emails aux associations des missions du bénévole ── */
+
+    @GetMapping("/me/emails/destinataires")
+    public List<EmailDtos.Destinataire> destinatairesEmails(Authentication authentication) {
+        return emailCampagneService.destinatairesBenevole(authentication.getName());
+    }
+
+    @PostMapping("/me/emails/rediger")
+    public EmailDtos.RedactionResponse redigerEmail(Authentication authentication,
+                                                    @Valid @RequestBody EmailDtos.RedactionRequest request) {
+        return emailCampagneService.redigerBenevole(authentication.getName(), request.consigne());
+    }
+
+    @PostMapping("/me/emails/envoyer")
+    public EmailDtos.EnvoiResultat envoyerEmails(Authentication authentication,
+                                                 @Valid @RequestBody EmailDtos.EnvoiRequest request) {
+        return emailCampagneService.envoyerBenevole(authentication.getName(),
+                request.destinataireIds(), request.sujet(), request.message());
     }
 
     /** GET /api/benevoles/inscriptions/{id}/apercu — mission, photos de l'association et mes photos */

@@ -5,22 +5,51 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { adminApi } from '@/services/adminApi';
+import { benevoleApi } from '@/services/benevoleApi';
 import {
   getDestinatairesEmail, redigerEmail, envoyerEmails,
   type DestinataireEmail, type EnvoiResultatEmail,
 } from '@/services/associationApi';
 
-type Mode = 'admin' | 'association';
+type Mode = 'admin' | 'association' | 'benevole';
 type Cible = 'BENEVOLE' | 'ASSOCIATION';
 
 interface EmailComposerProps {
   mode: Mode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Destinataire et objet préremplis à l'ouverture. */
+  destinataireInitial?: number | null;
+  sujetInitial?: string;
 }
 
-export function EmailComposer({ mode, open, onOpenChange }: EmailComposerProps) {
+const API = {
+  admin: {
+    destinataires: (c: Cible) => adminApi.destinatairesEmails(c),
+    rediger: adminApi.redigerEmail,
+    envoyer: adminApi.envoyerEmails,
+    description: 'Choisissez des bénévoles ou des associations, puis rédigez votre message.',
+    exemple: 'Ex. rappeler la mission de samedi et remercier les bénévoles',
+  },
+  association: {
+    destinataires: () => getDestinatairesEmail(),
+    rediger: redigerEmail,
+    envoyer: envoyerEmails,
+    description: 'Écrivez aux bénévoles inscrits à au moins une de vos missions.',
+    exemple: 'Ex. rappeler la mission de samedi et remercier les bénévoles',
+  },
+  benevole: {
+    destinataires: () => benevoleApi.destinatairesEmails(),
+    rediger: benevoleApi.redigerEmail,
+    envoyer: benevoleApi.envoyerEmails,
+    description: "Écrivez aux associations de vos missions (question, oubli, imprévu…). Elles vous répondront directement par e-mail.",
+    exemple: "Ex. prévenir que j'aurai 30 minutes de retard samedi",
+  },
+};
+
+export function EmailComposer({ mode, open, onOpenChange, destinataireInitial, sujetInitial }: EmailComposerProps) {
   const estAdmin = mode === 'admin';
+  const api = API[mode];
 
   const [cible, setCible] = useState<Cible>('BENEVOLE');
   const [destinataires, setDestinataires] = useState<DestinataireEmail[]>([]);
@@ -39,8 +68,7 @@ export function EmailComposer({ mode, open, onOpenChange }: EmailComposerProps) 
   const chargerDestinataires = (c: Cible) => {
     setChargementListe(true);
     setErreur(null);
-    const promesse = estAdmin ? adminApi.destinatairesEmails(c) : getDestinatairesEmail();
-    promesse
+    api.destinataires(c)
       .then((liste) => setDestinataires(liste))
       .catch((e) => setErreur(e instanceof Error ? e.message : 'Chargement impossible.'))
       .finally(() => setChargementListe(false));
@@ -50,9 +78,9 @@ export function EmailComposer({ mode, open, onOpenChange }: EmailComposerProps) 
   useEffect(() => {
     if (!open) return;
     setCible('BENEVOLE');
-    setSelection(new Set());
+    setSelection(new Set(destinataireInitial != null ? [destinataireInitial] : []));
     setRecherche('');
-    setSujet('');
+    setSujet(sujetInitial ?? '');
     setMessage('');
     setConsigne('');
     setResultat(null);
@@ -101,7 +129,7 @@ export function EmailComposer({ mode, open, onOpenChange }: EmailComposerProps) 
     setIaEnCours(true);
     setErreur(null);
     try {
-      const res = estAdmin ? await adminApi.redigerEmail(texte) : await redigerEmail(texte);
+      const res = await api.rediger(texte);
       if (res.fallback || (!res.sujet && !res.contenu)) {
         setErreur("L'assistant IA est momentanément indisponible. Rédigez l'email manuellement.");
       } else {
@@ -125,9 +153,7 @@ export function EmailComposer({ mode, open, onOpenChange }: EmailComposerProps) 
     setResultat(null);
     try {
       const ids = Array.from(selection);
-      const res = estAdmin
-        ? await adminApi.envoyerEmails(ids, sujet.trim(), message.trim())
-        : await envoyerEmails(ids, sujet.trim(), message.trim());
+      const res = await api.envoyer(ids, sujet.trim(), message.trim());
       setResultat(res);
       if (res.echecs === 0) {
         setSelection(new Set());
@@ -150,9 +176,7 @@ export function EmailComposer({ mode, open, onOpenChange }: EmailComposerProps) 
             <Mail className="h-5 w-5" /> Envoyer un email
           </DialogTitle>
           <DialogDescription className="text-sm text-ink/60">
-            {estAdmin
-              ? 'Choisissez des bénévoles ou des associations, puis rédigez votre message.'
-              : 'Écrivez aux bénévoles inscrits à au moins une de vos missions.'}
+            {api.description}
           </DialogDescription>
         </DialogHeader>
 
@@ -253,7 +277,7 @@ export function EmailComposer({ mode, open, onOpenChange }: EmailComposerProps) 
               value={consigne}
               onChange={(e) => setConsigne(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); redigerAvecIa(); } }}
-              placeholder="Ex. rappeler la mission de samedi et remercier les bénévoles"
+              placeholder={api.exemple}
               className="flex-1 rounded-lg border-2 border-ink bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-muted-foreground"
             />
             <button

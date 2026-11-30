@@ -7,6 +7,7 @@ import { benevoleApi, type BadgeGamification, type Gamification } from '@/servic
 import { BanniereBenevole, themeBanniere } from '@/components/gamification/BanniereBenevole';
 import { BadgeMedaille } from '@/components/gamification/BadgeMedaille';
 import { BadgesDecroches } from '@/components/gamification/BadgesDecroches';
+import { MembresActifs } from '@/components/gamification/MembresActifs';
 import { toast } from 'sonner';
 
 export const Route = createFileRoute('/benevole/badges')({
@@ -67,6 +68,8 @@ function BadgesNiveau() {
       <div className="rounded-2xl border-2 border-ink bg-paper p-5 shadow-[4px_4px_0_var(--color-ink)]">
         <BadgesDecroches badges={data.badges} />
       </div>
+
+      <MembresActifs />
 
       {/* Série de 5 niveaux en cours */}
       <div className="rounded-2xl border-2 border-ink bg-paper p-5 shadow-[4px_4px_0_var(--color-ink)]">

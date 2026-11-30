@@ -3,6 +3,7 @@ package com.benevolat.plateformebenevolat.service;
 import com.benevolat.plateformebenevolat.dto.EmailDtos.*;
 import com.benevolat.plateformebenevolat.entity.*;
 import com.benevolat.plateformebenevolat.repository.AssociationRepository;
+import com.benevolat.plateformebenevolat.repository.BenevoleRepository;
 import com.benevolat.plateformebenevolat.repository.InscriptionRepository;
 import com.benevolat.plateformebenevolat.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +17,7 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * Envoi d'emails ciblés depuis l'espace administrateur et l'espace association.
+ * Envoi d'emails ciblés depuis les espaces administrateur, association et bénévole.
  * Réutilise le même service SMTP que l'authentification ({@link EmailService}).
  * La rédaction peut être assistée par l'IA ({@link LlmClient}).
  */
@@ -28,6 +29,7 @@ public class EmailCampagneService {
 
     private final UserRepository userRepository;
     private final AssociationRepository associationRepository;
+    private final BenevoleRepository benevoleRepository;
     private final InscriptionRepository inscriptionRepository;
     private final EmailService emailService;
     private final LlmClient llmClient;
@@ -54,6 +56,15 @@ public class EmailCampagneService {
                 .toList();
     }
 
+    /** Bénévole : associations des missions auxquelles il est inscrit (hors annulations). */
+    public List<Destinataire> destinatairesBenevole(String emailBenevole) {
+        return inscriptionRepository.findAssociationsDuBenevole(emailBenevole).stream()
+                .filter(a -> a.getEmail() != null && !a.getEmail().isBlank())
+                .map(a -> new Destinataire(a.getIdUtilisateur(), nomAffiche(a), a.getEmail()))
+                .sorted(Comparator.comparing(Destinataire::nom, Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
+    }
+
     /* ─── Envoi ────────────────────────────────────────────────────────────── */
 
     public EnvoiResultat envoyerAdmin(List<Long> ids, String sujet, String message) {
@@ -75,8 +86,32 @@ public class EmailCampagneService {
         return envoyer(ids, parId::get, sujet, message);
     }
 
+    /** L'association répond directement au bénévole (Reply-To). */
+    public EnvoiResultat envoyerBenevole(String emailBenevole, List<Long> ids, String sujet, String message) {
+        Benevole b = chargerBenevole(emailBenevole);
+        Map<Long, Association> parId = new HashMap<>();
+        for (Association a : inscriptionRepository.findAssociationsDuBenevole(emailBenevole)) {
+            parId.put(a.getIdUtilisateur(), a);
+        }
+        // Sécurité : une association sans lien avec le bénévole est ignorée.
+        String signe = message == null || message.isBlank() ? message
+                : "Message de " + nomAffiche(b) + " (" + b.getEmail() + "), bénévole inscrit à une de vos missions :\n\n"
+                        + message;
+        return envoyer(ids, parId::get, sujet, signe, b.getEmail());
+    }
+
+    private Benevole chargerBenevole(String email) {
+        return benevoleRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bénévole introuvable."));
+    }
+
     private EnvoiResultat envoyer(List<Long> ids, Function<Long, ? extends Utilisateur> resolve,
                                   String sujet, String message) {
+        return envoyer(ids, resolve, sujet, message, null);
+    }
+
+    private EnvoiResultat envoyer(List<Long> ids, Function<Long, ? extends Utilisateur> resolve,
+                                  String sujet, String message, String replyTo) {
         if (ids == null || ids.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sélectionnez au moins un destinataire.");
         }
@@ -99,7 +134,7 @@ public class EmailCampagneService {
                 erreurs.add("Destinataire #" + id + " introuvable.");
                 continue;
             }
-            if (emailService.trySendHtml(u.getEmail(), objet, html)) {
+            if (emailService.trySendHtml(u.getEmail(), objet, html, replyTo)) {
                 envoyes++;
             } else {
                 erreurs.add(u.getEmail());
@@ -123,7 +158,17 @@ public class EmailCampagneService {
                 + ") qui s'adresse à ses bénévoles inscrits à ses missions.");
     }
 
+    public RedactionResponse redigerBenevole(String emailBenevole, String consigne) {
+        return rediger(consigne, "Tu écris au nom du bénévole « " + nomAffiche(chargerBenevole(emailBenevole))
+                + " » qui s'adresse à l'association d'une mission à laquelle il est inscrit"
+                + " (question, oubli, retard ou imprévu).", "le nom du bénévole");
+    }
+
     private RedactionResponse rediger(String consigne, String contexte) {
+        return rediger(consigne, contexte, "« L'équipe CountMeIn »");
+    }
+
+    private RedactionResponse rediger(String consigne, String contexte, String signature) {
         String systemPrompt = """
                 Tu rédiges des emails professionnels en français pour la plateforme de bénévolat CountMeIn.
                 %s
@@ -133,9 +178,9 @@ public class EmailCampagneService {
                 - Laisse une ligne vide, puis rédige le corps du message.
                 - Ton courtois, clair et concis (150 mots maximum).
                 - N'invente aucune information personnelle (nom, date, montant).
-                - Termine par « L'équipe CountMeIn ».
+                - Termine par %s.
                 - Réponds uniquement par l'email, sans commentaire ni balise Markdown.
-                """.formatted(contexte);
+                """.formatted(contexte, signature);
 
         List<Map<String, String>> messages = List.of(Map.of("role", "user", "content", consigne));
         LlmClient.LlmResponse resp = llmClient.chat(systemPrompt, messages, 900, 0.6);

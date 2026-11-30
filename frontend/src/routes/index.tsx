@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { MembresDuMoisAccueil } from "@/components/gamification/MembresActifs";
 import { CertificateCheck } from "@/components/site/CertificateCheck";
 import { FeaturedAssociations } from "@/components/site/FeaturedAssociations";
 import { Footer } from "@/components/site/Footer";
@@ -42,6 +43,7 @@ function Index() {
         <HowItWorks />
         <MissionSearch limite={4} />
         <FeaturedAssociations />
+        <MembresDuMoisAccueil />
         <HowItWorksDetailed />
         <ForAssociations />
         <CertificateCheck />

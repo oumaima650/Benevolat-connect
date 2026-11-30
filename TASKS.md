@@ -123,6 +123,18 @@ Association.motifRefus, Mission.motifSignalement/estMasquee).
 - Association : e-mail de confirmation quand elle désactive son compte.
 - [ ] Mettre un vrai `ADMIN_EMAIL` dans `backend/.env` pour recevoir les e-mails admin
 
+### 10. Présence, avis, contact, membres actifs, missions récurrentes (30/11/2026)
+⚠️ Migration à exécuter AVANT de démarrer le backend : `database/migrations/2026-11-30-presence-avis.sql`.
+- Présence : boutons du rappel 24 h → page publique `/presence?jeton=…` (`PresenceService`). Refus → place proposée
+  au suivant de la liste d'attente, qui accepte ou décline (délai 2 h, `PRESENCE_DELAI_REPONSE_MINUTES`).
+  Avant les dernières 24 h : promotion automatique inchangée (F17).
+- Avis : table `avis` (bénévole → mission, association → bénévole), mission TERMINEE / CLOTUREE.
+- Bénévole → association : e-mail (`/api/benevoles/me/emails/**`), réponse directe au bénévole.
+- Membres actifs du mois : `GET /api/membres-actifs?mois=AAAA-MM` (missions certifiées), top 3 ;
+  aussi sur la page d'accueil pour les utilisateurs connectés.
+- Mission : « Dupliquer » et récurrence (`POST /api/associations/me/missions/recurrentes`).
+- [ ] Réimporter `n8n/workflows/01-rappel-24h.json` dans n8n (nouveaux boutons) et l'activer
+
 ---
 
 ### ✅ Tâches terminées (sessions précédentes)

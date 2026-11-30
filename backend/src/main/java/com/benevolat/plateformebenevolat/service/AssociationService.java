@@ -4,7 +4,9 @@ import com.benevolat.plateformebenevolat.dto.ApercuDtos;
 import com.benevolat.plateformebenevolat.dto.AssociationProfileDto;
 import com.benevolat.plateformebenevolat.dto.ImageEvenementDto;
 import com.benevolat.plateformebenevolat.dto.InscritDto;
+import com.benevolat.plateformebenevolat.dto.AvisDtos;
 import com.benevolat.plateformebenevolat.dto.MissionDto;
+import com.benevolat.plateformebenevolat.dto.MissionRecurrenteRequest;
 import com.benevolat.plateformebenevolat.dto.MissionRequest;
 import com.benevolat.plateformebenevolat.dto.UpdateAssociationRequest;
 import com.benevolat.plateformebenevolat.entity.Association;
@@ -30,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +53,7 @@ public class AssociationService {
     private final NotificationService notificationService;
     private final N8nService n8nService;
     private final GamificationService gamificationService;
+    private final AvisService avisService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
 
@@ -148,13 +152,52 @@ public class AssociationService {
     }
 
     public MissionDto createMission(String email, MissionRequest req) {
-        Association asso = loadByEmail(email);
+        return toMissionDto(creerMission(loadByEmail(email), req,
+                parseDateTime(req.getDateDebut(), "dateDebut"), parseDateTime(req.getDateFin(), "dateFin")));
+    }
 
+    private static final int MAX_OCCURRENCES = 52;
+
+    /** Crée toutes les occurrences d'une mission récurrente ; chacune est ensuite une mission indépendante. */
+    public List<MissionDto> createMissionsRecurrentes(String email, MissionRecurrenteRequest req) {
+        Association asso = loadByEmail(email);
+        LocalDateTime debut = parseDateTime(req.mission().getDateDebut(), "dateDebut");
+        LocalDateTime fin = parseDateTime(req.mission().getDateFin(), "dateFin");
+        if (!fin.isAfter(debut)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La fin doit être après le début.");
+        }
+        if ((req.nbOccurrences() == null) == (req.jusquAu() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Indiquez soit le nombre de dates, soit la date de fin de la série.");
+        }
+
+        Duration duree = Duration.between(debut, fin);
+        List<LocalDateTime> dates = new ArrayList<>();
+        for (int n = 0; n <= MAX_OCCURRENCES; n++) {
+            LocalDateTime date = switch (req.frequence()) {
+                case HEBDOMADAIRE -> debut.plusWeeks(n);
+                case BIMENSUELLE -> debut.plusWeeks(2L * n);
+                case MENSUELLE -> debut.plusMonths(n);
+            };
+            if (req.nbOccurrences() != null ? n >= req.nbOccurrences() : date.toLocalDate().isAfter(req.jusquAu())) break;
+            dates.add(date);
+        }
+        if (dates.size() < 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de fin de la série ne laisse pas de place à une deuxième date.");
+        }
+        if (dates.size() > MAX_OCCURRENCES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Une série est limitée à " + MAX_OCCURRENCES + " dates.");
+        }
+        return dates.stream()
+                .map(d -> toMissionDto(creerMission(asso, req.mission(), d, d.plus(duree))))
+                .toList();
+    }
+
+    private Mission creerMission(Association asso, MissionRequest req, LocalDateTime dateDebut, LocalDateTime dateFin) {
         Domaine domaine = domaineRepository.findById(req.getDomaineId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Domaine introuvable : " + req.getDomaineId()));
-
-        LocalDateTime dateDebut = parseDateTime(req.getDateDebut(), "dateDebut");
-        LocalDateTime dateFin   = parseDateTime(req.getDateFin(),   "dateFin");
 
         StatutMission statut = ("PUBLIEE".equalsIgnoreCase(req.getStatut()))
                 ? StatutMission.PUBLIEE
@@ -182,8 +225,7 @@ public class AssociationService {
             mission.setCompetences(competenceRepository.findAllById(req.getCompetenceIds()));
         }
 
-        Mission saved = missionRepository.save(mission);
-        return toMissionDto(saved);
+        return missionRepository.save(mission);
     }
 
     public MissionDto updateMission(String email, Long missionId, MissionRequest req) {
@@ -219,7 +261,9 @@ public class AssociationService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Impossible : " + confirmes + " bénévole(s) déjà confirmé(s), le nombre de places ne peut pas être inférieur.");
             }
-            mission.setNbPlaces(req.getNbPlaces() - confirmes);
+            // Les places proposées à la liste d'attente restent réservées
+            mission.setNbPlaces(Math.max(0,
+                    req.getNbPlaces() - confirmes - missionPlacesService.countReservees(missionId)));
         }
         if (req.getNbPlacesListeAttente() != null) {
             // capacité TOTALE de la liste d'attente ; en BDD on stocke les places d'attente restantes
@@ -244,6 +288,11 @@ public class AssociationService {
         }
         if (req.getCompetenceIds() != null) {
             mission.setCompetences(competenceRepository.findAllById(req.getCompetenceIds()));
+        }
+
+        // Nouvelle date : les présences déjà confirmées ne valent plus
+        if (!java.util.Objects.equals(ancienDebut, mission.getDateDebut())) {
+            missionPlacesService.reinitialiserPresences(mission);
         }
 
         // Places libérées → promotion de la liste d'attente, SATUREE ↔ PUBLIEE
@@ -298,6 +347,11 @@ public class AssociationService {
                     "Mission annulée : " + mission.getTitre(),
                     "Nous sommes désolés : l'association " + mission.getAssociation().getNom()
                             + " a annulé la mission « " + mission.getTitre() + " ».");
+        }
+
+        // Clôture directe d'une mission en cours : le scheduler ne l'aura pas passée en TERMINEE
+        if (parsed == StatutMission.CLOTUREE && mission.getStatut() != StatutMission.TERMINEE) {
+            avisService.inviterParticipants(mission);
         }
 
         mission.setStatut(parsed);
@@ -420,10 +474,11 @@ public class AssociationService {
                                 .stream().map(this::toImageEvenementDto).toList()))
                 .toList();
 
+        AvisDtos.Resume avis = avisService.resumeAssociation(associationId);
         return new ApercuDtos.AssociationPublique(
                 a.getIdUtilisateur(), a.getNom(), a.getDescription(), a.getVille(), a.getContact(), a.getEmail(),
                 a.getPhotoProfil(), a.getDomaines().stream().map(Domaine::getNom).toList(),
-                a.getLatitude(), a.getLongitude(), missions);
+                a.getLatitude(), a.getLongitude(), avis.moyenne(), avis.nombre(), missions);
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -487,6 +542,7 @@ public class AssociationService {
         // nbPlaces en BDD = places restantes ; le DTO expose la capacité totale dans nbPlaces
         int nbConfirmes = missionPlacesService.countConfirmes(m.getIdMission());
         int restantes = missionPlacesService.placesRestantes(m);
+        int total = missionPlacesService.capaciteTotale(m);
 
         return MissionDto.builder()
                 .id(m.getIdMission())
@@ -497,8 +553,8 @@ public class AssociationService {
                 .longitude(m.getLongitude())
                 .dateDebut(m.getDateDebut())
                 .dateFin(m.getDateFin())
-                .nbPlaces(nbConfirmes + restantes)
-                .nbPlacesTotal(nbConfirmes + restantes)
+                .nbPlaces(total)
+                .nbPlacesTotal(total)
                 .nbPlacesRestantes(restantes)
                 .nbInscritsConfirmes(nbConfirmes)
                 .nbListeAttente(missionPlacesService.countAttente(m.getIdMission()))
@@ -507,6 +563,7 @@ public class AssociationService {
                 .statut(m.getStatut() != null ? m.getStatut().name() : "BROUILLON")
                 .domaineId(m.getDomaine() != null ? m.getDomaine().getIdDomaine() : null)
                 .domaineNom(m.getDomaine() != null ? m.getDomaine().getNom() : null)
+                .competenceIds(m.getCompetences().stream().map(c -> c.getId()).toList())
                 .competenceNoms(competenceNoms)
                 .associationId(asso != null ? asso.getIdUtilisateur() : null)
                 .associationNom(asso != null ? asso.getNom() : null)
@@ -531,6 +588,8 @@ public class AssociationService {
                 .competences(competenceNoms)
                 .statut(inscription.getStatut().name())
                 .rang(inscription.getRang())
+                .statutPresence(inscription.getStatutPresence())
+                .propositionExpireLe(inscription.getPropositionExpireLe())
                 .dateInscription(inscription.getDateInscription())
                 .certificatDelivre(false) // enrichi par CertificatService si besoin
                 .build();
