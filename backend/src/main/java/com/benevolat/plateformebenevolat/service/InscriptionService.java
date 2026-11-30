@@ -117,6 +117,7 @@ public class InscriptionService {
             inscription.setRang(rang);
         }
         inscription.setRappelEnvoye(false);
+        inscription.reinitialiserPresence();
         inscription.setDateInscription(now);
         inscription.setEstRenfort(mission.getStatut() == StatutMission.RENFORT_URGENT);
         inscriptionRepository.save(inscription);
@@ -181,22 +182,13 @@ public class InscriptionService {
                     "La mission a déjà commencé : l'inscription ne peut plus être annulée.");
         }
 
-        int capaciteAttente = missionPlacesService.capaciteAttente(mission);
-
-        if (inscription.getStatut() == StatutInscription.CONFIRMEE) {
-            if (mission.getStatut() == StatutMission.RENFORT_URGENT) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "L'inscription à une mission en renfort urgent ne peut pas être annulée.");
-            }
-            mission.setNbPlaces(missionPlacesService.placesRestantes(mission) + 1);
+        if (inscription.getStatut() == StatutInscription.CONFIRMEE && mission.getStatut() == StatutMission.RENFORT_URGENT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "L'inscription à une mission en renfort urgent ne peut pas être annulée.");
         }
 
-        inscription.setStatut(StatutInscription.ANNULEE);
-        inscription.setRang(null);
-        inscriptionRepository.save(inscription);
-
-        // Promotion de la liste d'attente + renumérotation + statut
-        missionPlacesService.recalculer(mission, capaciteAttente);
+        // Place libérée, liste d'attente promue (ou sollicitée dans les dernières 24 h), rangs et statut
+        missionPlacesService.liberer(inscription, mission);
 
         notificationService.notifier(mission.getAssociation(), CategorieNotif.ANNULATION,
                 "Désistement d'un bénévole",
@@ -239,19 +231,7 @@ public class InscriptionService {
         return inscriptionRepository
                 .findByBenevole_IdUtilisateurOrderByDateInscriptionDesc(benevole.getIdUtilisateur())
                 .stream()
-                .map(i -> new BenevoleInscriptionDto(
-                        i.getIdInscription(),
-                        i.getMission().getIdMission(),
-                        i.getMission().getTitre(),
-                        i.getMission().getAssociation() != null ? i.getMission().getAssociation().getNom() : null,
-                        i.getMission().getDomaine() != null ? i.getMission().getDomaine().getNom() : null,
-                        i.getMission().getAssociation() != null ? i.getMission().getAssociation().getVille() : null,
-                        i.getMission().getDateDebut(),
-                        i.getMission().getDateFin(),
-                        i.getStatut(),
-                        i.getRang(),
-                        i.getDateInscription()
-                ))
+                .map(BenevoleInscriptionDto::de)
                 .collect(Collectors.toList());
     }
 
@@ -292,7 +272,9 @@ public class InscriptionService {
 
         int capaciteAttente = missionPlacesService.capaciteAttente(mission);
         int restantes = missionPlacesService.placesRestantes(mission);
-        if (restantes > 0) {
+        if (inscription.aPropositionEnCours()) {
+            inscription.setPropositionExpireLe(null);   // sa place était déjà réservée
+        } else if (restantes > 0) {
             mission.setNbPlaces(restantes - 1);
         } else {
             int demande = mission.getNbRenfortDemande() == null ? 0 : mission.getNbRenfortDemande();

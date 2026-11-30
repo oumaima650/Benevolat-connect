@@ -288,9 +288,8 @@ public class MissionExplorerService {
     }
 
     private ExplorerMissionDto toDto(Mission m, Inscription inscription, Long benevoleId, ScoreMatching score) {
-        int confirmes = missionPlacesService.countConfirmes(m.getIdMission());
         int restantes = missionPlacesService.placesRestantes(m);
-        int total = confirmes + restantes;
+        int total = missionPlacesService.capaciteTotale(m);
         int attente = missionPlacesService.countAttente(m.getIdMission());
         boolean aDistance = m.getLatitude() == null || m.getLongitude() == null;
         boolean chevauche = false;

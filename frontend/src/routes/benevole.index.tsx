@@ -21,6 +21,7 @@ import { useAuth } from '@/context/AuthContext';
 import { benevoleApi, ApiHttpError, type BenevoleDashboardData } from '@/services/benevoleApi';
 import { toast } from 'sonner';
 import { BanniereBenevole } from '@/components/gamification/BanniereBenevole';
+import { MembresActifs } from '@/components/gamification/MembresActifs';
 
 function emptyDashboard(prenom: string): BenevoleDashboardData {
   return {
@@ -351,6 +352,8 @@ function BenevoleDashboard() {
           </Link>
         </div>
       </div>
+
+      <MembresActifs />
 
       {/* Graphiques — ligne */}
       <div className="grid gap-4 md:grid-cols-2">

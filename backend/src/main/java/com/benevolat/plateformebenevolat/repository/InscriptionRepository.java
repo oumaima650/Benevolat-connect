@@ -1,5 +1,6 @@
 package com.benevolat.plateformebenevolat.repository;
 
+import com.benevolat.plateformebenevolat.entity.Association;
 import com.benevolat.plateformebenevolat.entity.Benevole;
 import com.benevolat.plateformebenevolat.entity.Inscription;
 import com.benevolat.plateformebenevolat.entity.StatutInscription;
@@ -49,6 +50,19 @@ public interface InscriptionRepository extends JpaRepository<Inscription, Long> 
     List<Inscription> findARappeler(@Param("debut") java.time.LocalDateTime debut,
                                     @Param("fin") java.time.LocalDateTime fin);
 
+    /** Places réservées : proposées à la liste d'attente, réponse attendue. */
+    long countByMission_IdMissionAndStatutAndPropositionExpireLeIsNotNull(Long missionId, StatutInscription statut);
+
+    Optional<Inscription> findByJetonPresence(String jetonPresence);
+
+    /** Mission concernée par un jeton (lue avant de verrouiller la mission). */
+    @Query("SELECT i.mission.idMission FROM Inscription i WHERE i.jetonPresence = :jeton")
+    Optional<Long> findMissionIdByJetonPresence(@Param("jeton") String jeton);
+
+    /** Propositions dont le délai de réponse est dépassé : [idInscription, idMission]. */
+    @Query("SELECT i.idInscription, i.mission.idMission FROM Inscription i WHERE i.propositionExpireLe <= :now")
+    List<Object[]> findPropositionsExpirees(@Param("now") LocalDateTime now);
+
     /** Compte les inscriptions CONFIRMEE pour une mission. */
     long countByMission_IdMissionAndStatut(Long missionId, StatutInscription statut);
     @Query("SELECT COUNT(i) > 0 FROM Inscription i " +
@@ -59,6 +73,14 @@ public interface InscriptionRepository extends JpaRepository<Inscription, Long> 
                          @Param("statuts") List<StatutInscription> statuts);
 
     List<Inscription> findByBenevole_IdUtilisateurAndMission_IdMissionIn(Long benevoleId, Collection<Long> missionIds);
+
+    /** Associations des missions auxquelles un bénévole est inscrit (hors annulations). */
+    @Query("""
+            SELECT DISTINCT i.mission.association FROM Inscription i
+            WHERE i.benevole.email = :email
+              AND i.statut <> com.benevolat.plateformebenevolat.entity.StatutInscription.ANNULEE
+            """)
+    List<Association> findAssociationsDuBenevole(@Param("email") String email);
 
     /** Bénévoles inscrits (hors annulations) à au moins une mission d'une association donnée. */
     @Query("""

@@ -42,14 +42,19 @@ public class N8nDataService {
 
     /* ─── F29 : rappels 24 h ───────────────────────────────────────────────── */
 
-    /** Inscriptions confirmées dont la mission commence dans les 24 h, rappel non envoyé, e-mails activés. */
-    @Transactional(readOnly = true)
+    /**
+     * Inscriptions confirmées dont la mission commence dans les 24 h, rappel non envoyé, e-mails activés.
+     * Crée au besoin le jeton des boutons « Je serai là » / « Je ne peux plus venir ».
+     */
+    @Transactional
     public List<Rappel> rappelsAEnvoyer() {
         LocalDateTime now = LocalDateTime.now();
         return inscriptionRepository.findARappeler(now, now.plusHours(24)).stream()
                 .filter(i -> !Boolean.FALSE.equals(i.getBenevole().getNotifEstActive()))
                 .map(i -> new Rappel(i.getIdInscription(), i.getBenevole().getEmail(),
-                        prenom(i.getBenevole()), missionInfo(i.getMission())))
+                        prenom(i.getBenevole()), missionInfo(i.getMission()),
+                        frontendUrl + i.lienPresence() + "&reponse=oui",
+                        frontendUrl + i.lienPresence() + "&reponse=non"))
                 .toList();
     }
 
@@ -60,12 +65,14 @@ public class N8nDataService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Inscription introuvable."));
         if (Boolean.TRUE.equals(i.getRappelEnvoye())) return;
         i.setRappelEnvoye(true);
+        if (i.getStatutPresence() == null) i.setStatutPresence(StatutPresence.EN_ATTENTE);
         Mission m = i.getMission();
         notificationService.notifier(i.getBenevole(), CategorieNotif.RAPPEL,
                 "Rappel : votre mission commence bientôt",
                 "La mission « " + m.getTitre() + " » commence "
-                        + NotificationService.formaterDate(m.getDateDebut()).toLowerCase(Locale.FRENCH) + ".",
-                "/missions/" + m.getIdMission(), false);
+                        + NotificationService.formaterDate(m.getDateDebut()).toLowerCase(Locale.FRENCH)
+                        + ". Confirmez votre présence ou signalez que vous ne pouvez plus venir.",
+                i.lienPresence(), false);
     }
 
     /* ─── Renfort urgent : bénévoles proches à solliciter ──────────────────── */

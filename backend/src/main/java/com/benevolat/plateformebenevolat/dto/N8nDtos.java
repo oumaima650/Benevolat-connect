@@ -31,7 +31,9 @@ public final class N8nDtos {
             Long inscriptionId,
             String email,
             String prenom,
-            MissionInfo mission
+            MissionInfo mission,
+            String lienPresent,     // bouton « Je serai là »
+            String lienAbsent       // bouton « Je ne peux plus venir »
     ) {}
 
     /** Bénévole proche sollicité pendant un renfort urgent. */

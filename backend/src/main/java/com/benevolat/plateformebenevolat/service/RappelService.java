@@ -2,6 +2,7 @@ package com.benevolat.plateformebenevolat.service;
 
 import com.benevolat.plateformebenevolat.entity.CategorieNotif;
 import com.benevolat.plateformebenevolat.entity.Inscription;
+import com.benevolat.plateformebenevolat.entity.StatutPresence;
 import com.benevolat.plateformebenevolat.repository.InscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +15,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * F29 : rappel automatique avant chaque mission aux inscrits confirmés (un seul par inscription).
+ * F29 : rappel automatique avant chaque mission aux inscrits confirmés (un seul par inscription),
+ * avec les boutons « Je serai là » / « Je ne peux plus venir » (PresenceService).
  *
  * - n8n désactivé : le backend envoie tous les rappels 24 h avant (template Java).
  * - n8n activé : le workflow « Rappel 24 h » rédige et envoie les rappels (IA). Le backend ne traite que
@@ -51,9 +53,11 @@ public class RappelService {
                     "Rappel : votre mission commence bientôt",
                     "La mission « " + m.getTitre() + " » commence "
                             + NotificationService.formaterDate(m.getDateDebut()).toLowerCase(Locale.FRENCH)
-                            + ". Merci de prévenir l'association si vous ne pouvez plus venir.",
-                    "/missions/" + m.getIdMission(), NotificationService.detailsMission(m));
+                            + ". Confirmez votre présence : si vous ne pouvez plus venir, votre place sera"
+                            + " proposée à la liste d'attente.",
+                    i.lienPresence(), NotificationService.detailsMission(m), NotificationService.boutonsPresence(i));
             i.setRappelEnvoye(true);
+            if (i.getStatutPresence() == null) i.setStatutPresence(StatutPresence.EN_ATTENTE);
         }
         if (!aRappeler.isEmpty()) {
             log.info("Rappels envoyés par le backend : {}{}", aRappeler.size(), viaN8n ? " (secours n8n)" : "");

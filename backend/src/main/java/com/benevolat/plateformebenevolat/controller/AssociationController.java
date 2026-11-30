@@ -5,6 +5,7 @@ import com.benevolat.plateformebenevolat.entity.StatutUtilisateur;
 import com.benevolat.plateformebenevolat.entity.StatutValidation;
 import com.benevolat.plateformebenevolat.repository.AssociationRepository;
 import com.benevolat.plateformebenevolat.service.AssociationService;
+import com.benevolat.plateformebenevolat.service.AvisService;
 import com.benevolat.plateformebenevolat.service.EmailCampagneService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class AssociationController {
     private final AssociationRepository associationRepository;
     private final AssociationService associationService;
     private final EmailCampagneService emailCampagneService;
+    private final AvisService avisService;
 
     /* ── Public : liste des associations validées et actives (chaque carte mène à leur profil public) ── */
     @GetMapping
@@ -109,6 +111,15 @@ public class AssociationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
+    /** Crée en une fois toutes les occurrences d'une mission récurrente. */
+    @PostMapping("/me/missions/recurrentes")
+    public ResponseEntity<List<MissionDto>> createMissionsRecurrentes(
+            Authentication auth,
+            @Valid @RequestBody MissionRecurrenteRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(associationService.createMissionsRecurrentes(auth.getName(), request));
+    }
+
     @PutMapping("/me/missions/{id}")
     public ResponseEntity<MissionDto> updateMission(
             Authentication auth,
@@ -131,6 +142,20 @@ public class AssociationController {
             Authentication auth,
             @PathVariable Long id) {
         return ResponseEntity.ok(associationService.getInscrits(auth.getName(), id));
+    }
+
+    /* ── Avis après mission ── */
+
+    @GetMapping("/me/missions/{id}/avis")
+    public List<AvisDtos.AvisInscription> getAvis(Authentication auth, @PathVariable Long id) {
+        return avisService.avisDeLaMission(auth.getName(), id);
+    }
+
+    /** Retour sur un bénévole (création ou modification). */
+    @PutMapping("/me/inscriptions/{inscriptionId}/avis")
+    public AvisDtos.AvisDto noterBenevole(Authentication auth, @PathVariable Long inscriptionId,
+                                          @Valid @RequestBody AvisDtos.AvisRequest request) {
+        return avisService.noterBenevole(auth.getName(), inscriptionId, request);
     }
 
     @PostMapping("/me/missions/{id}/renfort")

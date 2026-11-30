@@ -148,19 +148,7 @@ public class BenevoleProfileService {
         // 5. Liste d'attente
         List<BenevoleInscriptionDto> listeAttente = allInscriptions.stream()
                 .filter(i -> i.getStatut() == StatutInscription.EN_LISTE_ATTENTE)
-                .map(i -> new BenevoleInscriptionDto(
-                        i.getIdInscription(),
-                        i.getMission().getIdMission(),
-                        i.getMission().getTitre(),
-                        i.getMission().getAssociation() != null ? i.getMission().getAssociation().getNom() : null,
-                        i.getMission().getDomaine() != null ? i.getMission().getDomaine().getNom() : null,
-                        i.getMission().getAssociation() != null ? i.getMission().getAssociation().getVille() : null,
-                        i.getMission().getDateDebut(),
-                        i.getMission().getDateFin(),
-                        i.getStatut(),
-                        i.getRang(),
-                        i.getDateInscription()
-                ))
+                .map(BenevoleInscriptionDto::de)
                 .limit(3)
                 .collect(Collectors.toList());
 

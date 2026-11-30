@@ -63,7 +63,10 @@ public class MissionService {
         long confirmes = inscriptionRepository
                 .findByMission_IdMissionAndStatutOrderByRangAsc(mission.getIdMission(), StatutInscription.CONFIRMEE)
                 .size();
-        int nbPlacesTotal = placesRestantes + (int) confirmes;
+        // + places proposées à la liste d'attente (réponse attendue)
+        long reservees = inscriptionRepository.countByMission_IdMissionAndStatutAndPropositionExpireLeIsNotNull(
+                mission.getIdMission(), StatutInscription.EN_LISTE_ATTENTE);
+        int nbPlacesTotal = placesRestantes + (int) (confirmes + reservees);
 
         StatutMission effectiveStatut = mission.getStatut();
         if (effectiveStatut == StatutMission.PUBLIEE && placesRestantes == 0) {

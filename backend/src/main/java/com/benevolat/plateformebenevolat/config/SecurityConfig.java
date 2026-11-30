@@ -58,6 +58,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Appels des workflows n8n : authentifiés par le secret partagé X-Webhook-Secret (N8nController)
                 .requestMatchers("/api/n8n/**").permitAll()
+                // Réponse aux demandes de présence : protégée par le jeton secret reçu par e-mail
+                .requestMatchers("/api/presence/**").permitAll()
                 // Espace administrateur (F39-F41, F34)
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // Signaler une mission : utilisateur connecté (avant le permitAll de /api/missions/**)

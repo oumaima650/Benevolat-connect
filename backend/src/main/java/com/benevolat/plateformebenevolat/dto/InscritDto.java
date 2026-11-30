@@ -1,5 +1,6 @@
 package com.benevolat.plateformebenevolat.dto;
 
+import com.benevolat.plateformebenevolat.entity.StatutPresence;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -29,6 +30,10 @@ public class InscritDto {
     private Integer rang;
     private LocalDateTime dateInscription;
     private Boolean certificatDelivre;
+    /** Réponse à la demande de présence (null = aucune demande). */
+    private StatutPresence statutPresence;
+    /** Place proposée à ce bénévole en liste d'attente : date limite de réponse. */
+    private LocalDateTime propositionExpireLe;
     /** Niveau et bannière du bénévole (gamification). */
     private GamificationDto.Resume gamification;
 }

@@ -47,6 +47,8 @@ public final class ApercuDtos {
             List<String> domaines,
             Double latitude,
             Double longitude,
+            Double noteMoyenne,     // avis des bénévoles (null sans avis)
+            int nbAvis,
             List<MissionPublique> missions
     ) {}
 

@@ -6,7 +6,7 @@ partent directement du backend avec les templates Java (`EmailTemplates.java`) :
 
 | Workflow | Déclencheur | Ce qu'il fait |
 |---|---|---|
-| `01-rappel-24h.json` | Toutes les heures | Rappel personnalisé aux inscrits confirmés dont la mission commence dans les 24 h (F29) |
+| `01-rappel-24h.json` | Toutes les heures | Rappel personnalisé aux inscrits confirmés dont la mission commence dans les 24 h (F29), avec les boutons « Je serai là » / « Je ne peux plus venir » |
 | `02-renfort-urgent.json` | Webhook appelé par le backend | Invite les bénévoles **proches** (non inscrits) quand une association demande un renfort |
 | `03-resume-hebdomadaire.json` | Chaque lundi à 9 h | Envoie à chaque bénévole 1 à 3 missions recommandées, avec une explication |
 

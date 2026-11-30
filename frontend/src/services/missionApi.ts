@@ -74,7 +74,16 @@ export interface BenevoleInscription {
   statut: StatutInscription;
   rang: number | null;
   dateInscription: string;
+  associationId: number | null;
+  statutMission: string;
+  /** Réponse à la demande de présence (null = aucune demande). */
+  statutPresence: StatutPresence | null;
+  jetonPresence: string | null;
+  /** Place proposée (liste d'attente) : date limite de réponse. */
+  propositionExpireLe: string | null;
 }
+
+export type StatutPresence = "EN_ATTENTE" | "CONFIRMEE" | "DECLINEE" | "SANS_REPONSE";
 
 export interface BenevoleCertificat {
   certificatId: number;

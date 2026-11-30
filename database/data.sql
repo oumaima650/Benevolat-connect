@@ -174,6 +174,9 @@ CREATE TABLE Inscription (
     dateInscription  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     rappelEnvoye     BOOLEAN  NOT NULL DEFAULT FALSE,        -- F29 : un seul rappel par inscription
     estRenfort       BOOLEAN  NOT NULL DEFAULT FALSE,        -- venue en réponse à un renfort urgent (badge « Renfort de choc »)
+    statutPresence   ENUM('EN_ATTENTE','CONFIRMEE','DECLINEE','SANS_REPONSE') NULL,  -- réponse au rappel 24 h / à la place proposée
+    jetonPresence    VARCHAR(64) NULL UNIQUE,                -- jeton des boutons de l'e-mail
+    propositionExpireLe DATETIME(6) NULL,                    -- place proposée (liste d'attente) : date limite de réponse
     PRIMARY KEY (idInscription),
     CONSTRAINT uq_inscription_benevole_mission UNIQUE (idBenevole, idMission),   -- RM02
     CONSTRAINT fk_inscription_benevole FOREIGN KEY (idBenevole) REFERENCES Benevole (idBenevole),
@@ -191,6 +194,20 @@ CREATE TABLE ImageParticipation (
     idInscription   BIGINT       NOT NULL,                   -- « associe »
     PRIMARY KEY (idImage),
     CONSTRAINT fk_imgpart_inscription FOREIGN KEY (idInscription) REFERENCES Inscription (idInscription) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Avis après mission : le bénévole note la mission, l'association note le bénévole
+CREATE TABLE Avis (
+    idAvis          BIGINT        NOT NULL AUTO_INCREMENT,
+    idInscription   BIGINT        NOT NULL,
+    auteur          ENUM('BENEVOLE','ASSOCIATION') NOT NULL,
+    note            INT           NOT NULL,
+    commentaire     VARCHAR(1000) NULL,
+    dateAvis        DATETIME(6)   NOT NULL,
+    PRIMARY KEY (idAvis),
+    CONSTRAINT uq_avis_inscription_auteur UNIQUE (idInscription, auteur),
+    CONSTRAINT fk_avis_inscription FOREIGN KEY (idInscription) REFERENCES Inscription (idInscription),
+    CONSTRAINT ck_avis_note CHECK (note BETWEEN 1 AND 5)
 ) ENGINE=InnoDB;
 
 CREATE TABLE Certificat (

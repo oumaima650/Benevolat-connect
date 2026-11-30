@@ -1,4 +1,5 @@
 import type { GamificationResume } from './benevoleApi';
+import type { StatutPresence } from './missionApi';
 const API_BASE =
   (import.meta.env["VITE_API_URL"] as string | undefined) ?? "http://localhost:8080";
 
@@ -126,6 +127,20 @@ export const createMission = (data: MissionFormData) =>
     body: JSON.stringify(data),
   });
 
+export type FrequenceMission = "HEBDOMADAIRE" | "BIMENSUELLE" | "MENSUELLE";
+
+/** Crée toutes les dates d'une mission récurrente (soit nbOccurrences, soit jusquAu au format AAAA-MM-JJ). */
+export const createMissionsRecurrentes = (data: {
+  mission: MissionFormData;
+  frequence: FrequenceMission;
+  nbOccurrences?: number;
+  jusquAu?: string;
+}) =>
+  request<MissionDashboard[]>("/api/associations/me/missions/recurrentes", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+
 export const updateMission = (id: number, data: MissionFormData) =>
   request<MissionDashboard>(`/api/associations/me/missions/${id}`, {
     method: "PUT",
@@ -154,6 +169,10 @@ export type InscritDashboard = {
   rang?: number;
   dateInscription: string;
   certificatDelivre: boolean;
+  /** Réponse à la demande de présence (null = aucune demande). */
+  statutPresence?: StatutPresence | null;
+  /** Place proposée à ce bénévole en liste d'attente : date limite de réponse. */
+  propositionExpireLe?: string | null;
   /** Niveau et bannière du bénévole (gamification). */
   gamification?: GamificationResume | null;
 };
@@ -302,6 +321,9 @@ export type AssociationPublique = {
   domaines: string[];
   latitude: number | null;
   longitude: number | null;
+  /** Note moyenne donnée par les bénévoles (null sans avis). */
+  noteMoyenne: number | null;
+  nbAvis: number;
   missions: MissionPublique[];
 };
 
