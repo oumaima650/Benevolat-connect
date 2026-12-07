@@ -41,7 +41,12 @@ public class N8nService {
     @Value("${n8n.secret:}")
     private String secret;
 
-    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    // HTTP/1.1 obligatoire : par défaut, HttpClient tente une mise à niveau HTTP/2 en clair (en-tête
+    // « Upgrade: h2c ») que n8n (Node.js) ne traite pas sur une requête POST : l'appel expire sans être reçu.
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
     private final ExecutorService envois = Executors.newVirtualThreadPerTaskExecutor();
 
     /** n8n est utilisé si son URL et le secret partagé sont configurés. */
